@@ -1,23 +1,21 @@
 # EditPilot
 
-一个对话式 AI P 图助手 MVP。用户上传图片后，可以用自然语言让 AI 完成抠图、换背景、去杂物、局部重绘、商品图美化、人像优化、头像制作、社媒封面、扩图补边和调色增强。
-
-首屏就是图片编辑工作台，不是营销落地页。
+EditPilot 是一款基于大模型的对话式图片编辑应用。它将图片上传、自然语言指令、局部蒙版编辑、版本管理和多格式导出整合到同一个工作台中，适用于商品图处理、人像优化、社媒物料制作以及常见的图像修饰场景。
 
 ## 功能
 
-- 上传 PNG / JPEG / WebP 图片，默认最大 10MB
-- 对话式图片编辑，支持基于当前结果继续修改
-- 快捷工具：智能抠图、换背景、去杂物、局部重绘、商品图美化、人像优化、头像制作、社媒封面、扩图补边、调色增强
-- 局部编辑 mask：画笔、橡皮擦、清空、画笔大小
-- 图片对比：结果、原图、左右对比、滑杆对比
-- 编辑历史：版本缩略图、撤销、重做、回退历史版本
-- 导出 PNG / JPEG / WebP
-- OpenAI API Key 只在服务端使用
-- 支持 OpenAI 兼容中转站 `OPENAI_BASE_URL`
-- 无 API Key 时自动 mock，方便本地演示
-- 调色增强走本地 Canvas 快速处理，避免简单修图也等待图片生成模型
-- 生成式编辑前会将大图压缩到合理尺寸，降低图片模型等待时间
+- 支持 PNG / JPEG / WebP 图片上传，默认限制为 10MB
+- 支持基于自然语言的连续编辑，可在当前结果上继续追加调整
+- 内置智能抠图、背景替换、杂物移除、局部重绘、商品图美化、人像优化、头像制作、社媒封面、扩图补边和调色增强等常用能力
+- 提供局部编辑蒙版工具，支持画笔、橡皮擦、清空和笔触大小调整
+- 提供结果图、原图、左右对比和滑杆对比等多种预览模式
+- 提供编辑历史管理，支持版本缩略图、撤销、重做和历史版本回退
+- 支持 PNG / JPEG / WebP 多格式导出
+- API Key 仅在服务端读取，前端不直接接触密钥
+- 支持通过 `OPENAI_BASE_URL` 接入 OpenAI 兼容服务
+- 支持 mock 模式，便于无模型配置时进行本地演示
+- 针对调色增强使用本地 Canvas 处理，减少不必要的模型调用
+- 在生成式编辑前压缩大尺寸图片，降低模型处理耗时
 
 ## 技术栈
 
@@ -87,8 +85,6 @@ MAX_IMAGE_UPLOAD_MB=10
 - `MOCK_IMAGE_EDIT`：设为 `true` 时强制 mock。
 - `MAX_IMAGE_UPLOAD_MB`：上传图片大小限制。
 
-`.env.local` 已被 `.gitignore` 忽略，不要提交真实 Key。
-
 ## 启动
 
 安装依赖：
@@ -127,87 +123,12 @@ npm run lint
 npm run build
 ```
 
-## API
-
-### `GET /api/config`
-
-返回脱敏配置：
-
-```json
-{
-  "imageModel": "gpt-image-1",
-  "textModel": "gpt-4.1-mini",
-  "useTextPlanner": false,
-  "baseUrl": "https://example.com/v1",
-  "hasApiKey": true,
-  "mockMode": false
-}
-```
-
-不会返回 `OPENAI_API_KEY`。
-
-### `POST /api/config`
-
-运行时更新配置，仅适合本地 MVP 或演示。配置保存在当前 Node 进程内存中，重启后会恢复 `.env.local`。
-
-请求示例：
-
-```json
-{
-  "baseUrl": "https://example.com/v1",
-  "imageModel": "gpt-image-v2",
-  "textModel": "gpt-4.1-mini",
-  "mockMode": false
-}
-```
-
-如果提交 `apiKey`，服务端只保存，不回传。
-
-### `POST /api/images/edit`
-
-`multipart/form-data`：
-
-- `image`：当前要编辑的图片，必填
-- `mask`：局部编辑 mask，可选
-- `prompt`：用户输入，必填
-- `tool`：快捷工具，可选
-- `mode`：编辑模式
-- `outputFormat`：`png | jpeg | webp`
-- `aspectRatio`：`original | 1:1 | 4:5 | 16:9 | 9:16`
-- `conversation`：最近对话上下文，可选
-
-成功返回：
-
-```json
-{
-  "success": true,
-  "imageUrl": "data:image/png;base64,...",
-  "prompt": "最终发送给模型的编辑 prompt",
-  "userPrompt": "用户原始输入",
-  "intent": "模型理解或处理说明",
-  "mode": "object_remove",
-  "model": "gpt-image-1",
-  "textModel": "disabled",
-  "mockMode": false,
-  "createdAt": "2026-06-24T12:00:00.000Z"
-}
-```
-
-失败返回：
-
-```json
-{
-  "success": false,
-  "error": "中转站返回 502，可能是上游不可用或不支持当前模型/接口。"
-}
-```
-
 ## 速度优化策略
 
-- 调色增强使用本地 Canvas，不调用图片生成模型。
-- 发送到图片模型前，会将大图压缩到长边 1536px 左右。
-- 文本规划默认关闭，避免每次生成前多一次文本模型请求。
-- 后端会输出阶段日志，方便判断慢在文本规划、图片模型还是中转站。
+- 调色增强默认在浏览器本地完成，避免简单处理进入生成式模型链路。
+- 图片提交到模型前会进行尺寸压缩，默认将长边控制在约 1536px。
+- 文本规划默认关闭，减少每次生成前额外的模型请求。
+- 服务端输出关键阶段日志，便于定位耗时来自文本规划、图片模型或中转服务。
 
 ## 常见问题
 
@@ -243,11 +164,3 @@ OPENAI_USE_TEXT_PLANNER=true
 ```
 
 这会更智能，但也会更慢。
-
-## 安全注意事项
-
-- 不要提交 `.env.local`。
-- 不要在前端代码中使用 `OPENAI_API_KEY`。
-- 不要把密钥命名为 `NEXT_PUBLIC_*`。
-- `/api/config` 只返回 `hasApiKey`，不会返回真实 Key。
-- 当前 `POST /api/config` 仅适合本地 MVP，生产环境建议接入登录、权限校验和密钥管理。
