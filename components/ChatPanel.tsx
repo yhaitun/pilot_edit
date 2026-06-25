@@ -52,6 +52,7 @@ const modes: { id: EditMode; label: string }[] = [
   { id: "object_remove", label: "去杂物" },
   { id: "product_enhance", label: "商品美化" },
   { id: "portrait_enhance", label: "人像优化" },
+  { id: "upscale", label: "高清" },
   { id: "avatar", label: "头像" },
   { id: "social_cover", label: "封面" },
   { id: "outpaint", label: "扩图" },

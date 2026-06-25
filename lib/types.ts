@@ -6,6 +6,7 @@ export type EditMode =
   | "object_remove"
   | "product_enhance"
   | "portrait_enhance"
+  | "upscale"
   | "avatar"
   | "social_cover"
   | "outpaint"
@@ -18,6 +19,7 @@ export type QuickTool =
   | "local_repaint"
   | "product_enhance"
   | "portrait_enhance"
+  | "upscale"
   | "avatar"
   | "social_cover"
   | "outpaint"
@@ -26,6 +28,10 @@ export type QuickTool =
 export type OutputFormat = "png" | "jpeg" | "webp";
 
 export type AspectRatio = "original" | "1:1" | "4:5" | "16:9" | "9:16";
+
+export type CropSaveMode = "none" | "ratio" | "pixels";
+
+export type CropSaveRatio = "1:1" | "4:5" | "16:9" | "9:16";
 
 export interface AppConfig {
   imageModel: string;

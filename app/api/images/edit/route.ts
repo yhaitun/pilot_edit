@@ -14,6 +14,7 @@ const modes: EditMode[] = [
   "object_remove",
   "product_enhance",
   "portrait_enhance",
+  "upscale",
   "avatar",
   "social_cover",
   "outpaint",

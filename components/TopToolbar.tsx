@@ -135,7 +135,7 @@ export function TopToolbar({
           className="flex h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-white transition hover:bg-teal-800 disabled:opacity-35"
         >
           <Download size={17} />
-          导出 {outputFormat.toUpperCase()}
+          保存 {outputFormat.toUpperCase()}
         </button>
       </div>
     </header>

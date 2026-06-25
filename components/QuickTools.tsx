@@ -5,6 +5,7 @@ import {
   Crop,
   Eraser,
   ImageOff,
+  ImageUpscale,
   Maximize,
   Palette,
   ScanFace,
@@ -58,6 +59,13 @@ export const QUICK_TOOLS: QuickToolDefinition[] = [
     prompt: "做人像自然精修：校正曝光和肤色，轻微改善光线和背景，保持真实皮肤纹理、五官身份和面部比例。"
   },
   {
+    id: "upscale",
+    mode: "upscale",
+    label: "一键高清",
+    shortLabel: "高清",
+    prompt: "将图片提升到 2 倍高清尺寸，增强边缘和纹理清晰度，保持主体、构图、颜色和真实细节不变，不要改变画面内容。"
+  },
+  {
     id: "avatar",
     mode: "avatar",
     label: "头像制作",
@@ -94,6 +102,7 @@ const icons: Record<QuickTool, React.ReactNode> = {
   local_repaint: <Brush size={17} />,
   product_enhance: <Sparkles size={17} />,
   portrait_enhance: <ScanFace size={17} />,
+  upscale: <ImageUpscale size={17} />,
   avatar: <SquareUserRound size={17} />,
   social_cover: <Crop size={17} />,
   outpaint: <Maximize size={17} />,

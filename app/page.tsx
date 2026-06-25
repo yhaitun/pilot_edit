@@ -9,10 +9,11 @@ import { QUICK_TOOLS } from "@/components/QuickTools";
 import { StatusBar } from "@/components/StatusBar";
 import { TopToolbar } from "@/components/TopToolbar";
 import { UploadPanel } from "@/components/UploadPanel";
-import { exportImage } from "@/components/ExportPanel";
+import { ExportDialog, exportImage } from "@/components/ExportPanel";
 import {
   MAX_UPLOAD_BYTES,
   applyLocalColorEnhance,
+  applyLocalUpscale,
   dataUrlToFile,
   formatBytes,
   createOpenAIMaskFromPaint,
@@ -25,6 +26,8 @@ import {
 import type {
   AppConfig,
   AspectRatio,
+  CropSaveMode,
+  CropSaveRatio,
   ChatMessage,
   EditHistoryItem,
   EditMode,
@@ -63,6 +66,19 @@ export default function Home() {
   const [zoom, setZoom] = useState(100);
   const [history, setHistory] = useState<EditHistoryItem[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportCropMode, setExportCropMode] = useState<CropSaveMode>("none");
+  const [exportCropRatio, setExportCropRatio] = useState<CropSaveRatio>("1:1");
+  const [exportUseCustomRatio, setExportUseCustomRatio] = useState(false);
+  const [exportCropRatioWidth, setExportCropRatioWidth] = useState(1);
+  const [exportCropRatioHeight, setExportCropRatioHeight] = useState(1);
+  const [exportCropWidth, setExportCropWidth] = useState(0);
+  const [exportCropHeight, setExportCropHeight] = useState(0);
+  const [exportLimitFileSize, setExportLimitFileSize] = useState(true);
+  const [exportMinKb, setExportMinKb] = useState(14);
+  const [exportMaxKb, setExportMaxKb] = useState(28);
+  const [exportIdPhotoMode, setExportIdPhotoMode] = useState(false);
+  const [exportIdPhotoBackground, setExportIdPhotoBackground] = useState("#ffffff");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,6 +101,28 @@ export default function Home() {
   const activeImageFile = useMemo(() => {
     return originalFile;
   }, [originalFile]);
+
+  const imageWidth = imageInfo?.width;
+  const imageHeight = imageInfo?.height;
+
+  useEffect(() => {
+    if (!imageWidth || !imageHeight) return;
+    setExportCropWidth(imageWidth);
+    setExportCropHeight(imageHeight);
+  }, [imageWidth, imageHeight]);
+
+  async function syncImageDimensions(imageUrl: string) {
+    const dimensions = await getImageDimensions(imageUrl);
+    setImageInfo((current) =>
+      current
+        ? {
+            ...current,
+            width: dimensions.width,
+            height: dimensions.height
+          }
+        : current
+    );
+  }
 
   async function handleFile(file: File) {
     setError(null);
@@ -186,16 +224,7 @@ export default function Home() {
     setHistory(nextHistory);
     setHistoryIndex(nextHistory.length - 1);
     setCurrentUrl(imageUrl);
-    const dimensions = await getImageDimensions(imageUrl);
-    setImageInfo((current) =>
-      current
-        ? {
-            ...current,
-            width: dimensions.width,
-            height: dimensions.height
-          }
-        : current
-    );
+    await syncImageDimensions(imageUrl);
     setCompareMode("result");
     maskRef.current?.clear();
     setMessages((current) =>
@@ -265,6 +294,23 @@ export default function Home() {
           createdAt: new Date().toISOString(),
           pendingId,
           intent: "已用本地快速调色完成，未调用图片生成模型。"
+        });
+        return;
+      }
+
+      if (mode === "upscale" && !localEdit) {
+        const upscaledUrl = await applyLocalUpscale(currentUrl);
+        await commitEditedImage({
+          imageUrl: upscaledUrl,
+          finalPrompt: userPrompt,
+          userPrompt,
+          historyMode: mode,
+          textModel: "local",
+          model: "local-canvas-upscale",
+          mockMode: false,
+          createdAt: new Date().toISOString(),
+          pendingId,
+          intent: "已用本地 2 倍高清完成，未调用图片生成模型。"
         });
         return;
       }
@@ -353,28 +399,86 @@ export default function Home() {
     if (historyIndex < 0) return;
     const nextIndex = historyIndex - 1;
     setHistoryIndex(nextIndex);
-    setCurrentUrl(nextIndex >= 0 ? history[nextIndex].imageUrl : originalUrl);
+    const nextUrl = nextIndex >= 0 ? history[nextIndex].imageUrl : originalUrl;
+    setCurrentUrl(nextUrl);
+    if (nextUrl) void syncImageDimensions(nextUrl);
   }
 
   function handleRedo() {
     if (historyIndex >= history.length - 1) return;
     const nextIndex = historyIndex + 1;
     setHistoryIndex(nextIndex);
-    setCurrentUrl(history[nextIndex].imageUrl);
+    const nextUrl = history[nextIndex].imageUrl;
+    setCurrentUrl(nextUrl);
+    void syncImageDimensions(nextUrl);
   }
 
   function handleSelectHistory(index: number) {
     const item = history[index];
     setHistoryIndex(index);
     setCurrentUrl(item.imageUrl);
+    void syncImageDimensions(item.imageUrl);
     setPrompt(item.userPrompt);
     setMode(item.mode);
     setSelectedTool(item.tool);
   }
 
-  async function handleExport() {
+  function handleOpenExport() {
     if (!currentUrl) return;
-    await exportImage(currentUrl, outputFormat);
+    setExportOpen(true);
+  }
+
+  function handleIdPhotoModeChange(enabled: boolean) {
+    setExportIdPhotoMode(enabled);
+    if (!enabled) return;
+    setExportCropMode("pixels");
+    setOutputFormat("jpeg");
+    setExportLimitFileSize(true);
+    setExportMinKb(14);
+    setExportMaxKb(28);
+    setExportCropWidth(295);
+    setExportCropHeight(413);
+  }
+
+  function handleApplyIdPhotoPreset(width: number, height: number) {
+    setExportIdPhotoMode(true);
+    setExportCropMode("pixels");
+    setOutputFormat("jpeg");
+    setExportLimitFileSize(true);
+    setExportMinKb(14);
+    setExportMaxKb(28);
+    setExportCropWidth(width);
+    setExportCropHeight(height);
+  }
+
+  async function handleExport() {
+    if (!currentUrl || !imageInfo) return;
+    try {
+      if (exportLimitFileSize && exportMinKb > exportMaxKb) {
+        setError("文件大小范围设置不正确。");
+        return;
+      }
+      await exportImage(currentUrl, outputFormat, {
+        cropMode: exportCropMode,
+        cropRatio: exportCropRatio,
+        useCustomRatio: exportUseCustomRatio,
+        cropRatioWidth: exportCropRatioWidth,
+        cropRatioHeight: exportCropRatioHeight,
+        cropWidth: exportCropWidth,
+        cropHeight: exportCropHeight,
+        limitFileSize: exportLimitFileSize,
+        minKb: exportMinKb,
+        maxKb: exportMaxKb,
+        idPhotoMode: exportIdPhotoMode,
+        idPhotoBackground: exportIdPhotoBackground,
+        imageWidth: imageInfo.width,
+        imageHeight: imageInfo.height
+      });
+      setExportOpen(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "图片保存失败，请稍后重试";
+      setError(message);
+    }
   }
 
   const status = loading
@@ -399,7 +503,7 @@ export default function Home() {
         onRedo={handleRedo}
         onCompareModeChange={setCompareMode}
         onZoomChange={setZoom}
-        onExport={handleExport}
+        onExport={handleOpenExport}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -471,6 +575,40 @@ export default function Home() {
           onGenerate={handleGenerate}
         />
       </div>
+
+      <ExportDialog
+        open={exportOpen}
+        imageInfo={imageInfo}
+        outputFormat={outputFormat}
+        cropMode={exportCropMode}
+        cropRatio={exportCropRatio}
+        useCustomRatio={exportUseCustomRatio}
+        cropRatioWidth={exportCropRatioWidth}
+        cropRatioHeight={exportCropRatioHeight}
+        cropWidth={exportCropWidth}
+        cropHeight={exportCropHeight}
+        limitFileSize={exportLimitFileSize}
+        minKb={exportMinKb}
+        maxKb={exportMaxKb}
+        idPhotoMode={exportIdPhotoMode}
+        idPhotoBackground={exportIdPhotoBackground}
+        onClose={() => setExportOpen(false)}
+        onOutputFormatChange={setOutputFormat}
+        onCropModeChange={setExportCropMode}
+        onCropRatioChange={setExportCropRatio}
+        onUseCustomRatioChange={setExportUseCustomRatio}
+        onCropRatioWidthChange={setExportCropRatioWidth}
+        onCropRatioHeightChange={setExportCropRatioHeight}
+        onCropWidthChange={setExportCropWidth}
+        onCropHeightChange={setExportCropHeight}
+        onLimitFileSizeChange={setExportLimitFileSize}
+        onMinKbChange={setExportMinKb}
+        onMaxKbChange={setExportMaxKb}
+        onIdPhotoModeChange={handleIdPhotoModeChange}
+        onIdPhotoBackgroundChange={setExportIdPhotoBackground}
+        onApplyIdPhotoPreset={handleApplyIdPhotoPreset}
+        onExport={() => void handleExport()}
+      />
 
       <StatusBar config={config} imageInfo={imageInfo} status={status} />
     </div>
